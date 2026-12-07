@@ -325,6 +325,26 @@ struct ServerStartOptions {
     /// to the session.
     #[arg(long = "watch-folder", env = "RQBIT_WATCH_FOLDER")]
     watch_folder: Option<String>,
+
+    /// Allowed output directory for torrents, in the form "Title=/absolute/path". Can be specified multiple times. When set, torrents can only be added under one of these directories (subdirectories allowed), and the web UI shows a picker instead of a free-text field. The default --output-folder is always allowed too.
+    #[arg(long = "allowed-output-dir", value_parser = parse_allowed_output_dir)]
+    allowed_output_dirs: Vec<librqbit::OutputDir>,
+}
+
+fn parse_allowed_output_dir(s: &str) -> Result<librqbit::OutputDir, String> {
+    let (title, path) = s
+        .split_once('=')
+        .ok_or_else(|| "expected format \"Title=/absolute/path\"".to_owned())?;
+    if title.is_empty() {
+        return Err("title must not be empty".to_owned());
+    }
+    if path.is_empty() {
+        return Err("path must not be empty".to_owned());
+    }
+    Ok(librqbit::OutputDir {
+        title: title.to_owned(),
+        path: PathBuf::from(path),
+    })
 }
 
 #[derive(Parser)]
@@ -691,6 +711,7 @@ async fn async_main(mut opts: Opts, cancel: CancellationToken) -> anyhow::Result
         runtime_worker_threads: Some(opts.max_blocking_threads as usize),
         ipv4_only: opts.ipv4_only,
         client_name_and_version: None,
+        allowed_output_dirs: Vec::new(),
     };
 
     #[allow(clippy::needless_update)]
@@ -757,6 +778,7 @@ async fn async_main(mut opts: Opts, cancel: CancellationToken) -> anyhow::Result
 
                 http_api_opts.read_only = false;
                 sopts.fastresume = start_opts.fastresume;
+                sopts.allowed_output_dirs = start_opts.allowed_output_dirs.clone();
 
                 let session =
                     Session::new_with_opts(PathBuf::from(&start_opts.output_folder), sopts)

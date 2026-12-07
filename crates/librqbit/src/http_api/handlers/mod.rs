@@ -2,6 +2,7 @@ mod configure;
 mod dht;
 mod logging;
 mod other;
+pub(crate) mod output_folders;
 mod playlist;
 mod streaming;
 mod torrents;
@@ -19,7 +20,7 @@ use axum::{
 use http::request::Parts;
 
 use super::HttpApi;
-type ApiState = Arc<HttpApi>;
+pub(crate) type ApiState = Arc<HttpApi>;
 
 #[allow(unused_variables)]
 async fn h_api_root(parts: Parts) -> impl IntoResponse {
@@ -44,6 +45,8 @@ async fn h_api_root(parts: Parts) -> impl IntoResponse {
             "GET /torrents": "List torrents",
             "GET /torrents/playlist": "Generate M3U8 playlist for all files in all torrents",
             "GET /stats": "Global session stats",
+            "GET /output_folders": "List allowed output folders",
+            "GET /output_folders/browse": "Browse directories within allowed output folders",
             "GET /metrics": "Prometheus metrics",
             "GET /stream_logs": "Continuously stream logs",
             "GET /web/": "Web UI",
@@ -67,6 +70,7 @@ async fn h_api_root(parts: Parts) -> impl IntoResponse {
             "POST /torrents/{id_or_infohash}/add_peers": "Add peers (newline-delimited)",
             "POST /torrents/{id_or_infohash}/update_only_files": "Change the selection of files to download. You need to POST json of the following form {\"only_files\": [0, 1, 2]}",
             "POST /rust_log": "Set RUST_LOG to this post launch (for debugging)",
+            "POST /output_folders/mkdir": "Create a directory within an allowed output folder",
         },
         "server": "rqbit",
         "version": env!("CARGO_PKG_VERSION"),
@@ -105,7 +109,12 @@ pub fn make_api_router(state: ApiState) -> Router {
             "/torrents/{id}/stream/{file_id}/{*filename}",
             get(streaming::h_torrent_stream_file),
         )
-        .route("/torrents/limits", get(configure::h_get_session_ratelimits));
+        .route("/torrents/limits", get(configure::h_get_session_ratelimits))
+        .route("/output_folders", get(output_folders::h_output_folders))
+        .route(
+            "/output_folders/browse",
+            get(output_folders::h_output_folders_browse),
+        );
 
     if !state.opts.read_only {
         api_router = api_router
@@ -135,7 +144,11 @@ pub fn make_api_router(state: ApiState) -> Router {
                 post(torrents::h_torrent_action_update_only_files),
             )
             .route("/torrents/{id}/add_peers", post(torrents::h_add_peers))
-            .route("/torrents/create", post(torrents::h_create_torrent));
+            .route("/torrents/create", post(torrents::h_create_torrent))
+            .route(
+                "/output_folders/mkdir",
+                post(output_folders::h_output_folders_mkdir),
+            );
     }
 
     api_router.with_state(state)

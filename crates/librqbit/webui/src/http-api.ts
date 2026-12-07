@@ -1,8 +1,10 @@
 import {
   AddTorrentResponse,
+  BrowseOutputFolderResponse,
   ErrorDetails,
   LimitsConfig,
   ListTorrentsResponse,
+  OutputFoldersResponse,
   PeerStatsSnapshot,
   RqbitAPI,
   SessionStats,
@@ -203,5 +205,17 @@ export const API: RqbitAPI & { getVersion: () => Promise<string> } = {
   },
   setLimits: (limits: LimitsConfig): Promise<void> => {
     return makeRequest("POST", "/torrents/limits", limits, true);
+  },
+  getOutputFolders: (): Promise<OutputFoldersResponse> => {
+    return makeRequest("GET", "/output_folders");
+  },
+  browseOutputFolder: (path: string): Promise<BrowseOutputFolderResponse> => {
+    return makeRequest(
+      "GET",
+      `/output_folders/browse?path=${encodeURIComponent(path)}`,
+    );
+  },
+  mkdirOutputFolder: (path: string): Promise<{ path: string }> => {
+    return makeRequest("POST", "/output_folders/mkdir", { path }, true);
   },
 };

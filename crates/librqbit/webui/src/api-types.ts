@@ -207,6 +207,22 @@ export interface AddTorrentOptions {
   preferred_id?: number | null;
 }
 
+export interface OutputDir {
+  title: string;
+  path: string;
+}
+
+export interface OutputFoldersResponse {
+  default: string;
+  folders: OutputDir[];
+}
+
+export interface BrowseOutputFolderResponse {
+  path: string;
+  parent: string | null;
+  dirs: { name: string; path: string }[];
+}
+
 export type Value = string | number | boolean;
 
 export interface Span {
@@ -277,4 +293,7 @@ export interface RqbitAPI {
   stats: () => Promise<SessionStats>;
   getLimits: () => Promise<LimitsConfig>;
   setLimits: (limits: LimitsConfig) => Promise<void>;
+  getOutputFolders: () => Promise<OutputFoldersResponse>;
+  browseOutputFolder: (path: string) => Promise<BrowseOutputFolderResponse>;
+  mkdirOutputFolder: (path: string) => Promise<{ path: string }>;
 }

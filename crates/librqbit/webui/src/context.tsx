@@ -53,4 +53,13 @@ export const APIContext = createContext<RqbitAPI>({
   setLimits: function (limits: LimitsConfig): Promise<void> {
     throw new Error("Function not implemented.");
   },
+  getOutputFolders: () => {
+    throw new Error("Function not implemented.");
+  },
+  browseOutputFolder: () => {
+    throw new Error("Function not implemented.");
+  },
+  mkdirOutputFolder: () => {
+    throw new Error("Function not implemented.");
+  },
 });

@@ -3,8 +3,10 @@
 
 import {
   AddTorrentResponse,
+  BrowseOutputFolderResponse,
   LimitsConfig,
   ListTorrentsResponse,
+  OutputFoldersResponse,
   PeerStatsSnapshot,
   RqbitAPI,
   SessionStats,
@@ -392,6 +394,25 @@ function updatePeerCounters(torrentId: number): void {
 
 const TOTAL_TORRENTS = 1000;
 
+const MOCK_OUTPUT_DIRS = [
+  { title: "Movies", path: "/mnt/video/movies" },
+  { title: "TV Shows", path: "/mnt/video/tv_shows" },
+  { title: "Games", path: "/mnt/data/games" },
+];
+
+const mockDirs = new Set<string>([
+  "/mnt",
+  "/mnt/video",
+  "/mnt/video/movies",
+  "/mnt/video/movies/Classics",
+  "/mnt/video/movies/Documentaries",
+  "/mnt/video/tv_shows",
+  "/mnt/video/tv_shows/Anime",
+  "/mnt/data",
+  "/mnt/data/games",
+  "/mnt/data/games/Retro",
+]);
+
 // Mock API implementation
 export const MockAPI: RqbitAPI & { getVersion: () => Promise<string> } = {
   getStreamLogsUrl: () => null,
@@ -602,5 +623,48 @@ export const MockAPI: RqbitAPI & { getVersion: () => Promise<string> } = {
 
   setLimits: async (): Promise<void> => {
     await new Promise((r) => setTimeout(r, 50));
+  },
+
+  getOutputFolders: async (): Promise<OutputFoldersResponse> => {
+    await new Promise((r) => setTimeout(r, 20));
+    return {
+      default: MOCK_OUTPUT_DIRS[0].path,
+      folders: MOCK_OUTPUT_DIRS,
+    };
+  },
+
+  browseOutputFolder: async (
+    path: string,
+  ): Promise<BrowseOutputFolderResponse> => {
+    await new Promise((r) => setTimeout(r, 50));
+    if (!mockDirs.has(path)) {
+      throw { text: `No such directory: ${path}`, status: 400 };
+    }
+    const prefix = path.endsWith("/") ? path : path + "/";
+    const dirs = [...mockDirs]
+      .filter(
+        (d) => d.startsWith(prefix) && !d.slice(prefix.length).includes("/"),
+      )
+      .sort()
+      .map((d) => ({ name: d.slice(prefix.length), path: d }));
+    const isRoot = MOCK_OUTPUT_DIRS.some((d) => d.path === path);
+    const parent = isRoot ? null : path.slice(0, path.lastIndexOf("/"));
+    return { path, parent, dirs };
+  },
+
+  mkdirOutputFolder: async (path: string): Promise<{ path: string }> => {
+    await new Promise((r) => setTimeout(r, 50));
+    if (
+      !MOCK_OUTPUT_DIRS.some(
+        (d) => path === d.path || path.startsWith(d.path + "/"),
+      )
+    ) {
+      throw { text: "Path outside allowed output directories", status: 403 };
+    }
+    const components = path.split("/").filter((s) => s.length > 0);
+    for (let i = 1; i <= components.length; i++) {
+      mockDirs.add("/" + components.slice(0, i).join("/"));
+    }
+    return { path };
   },
 };

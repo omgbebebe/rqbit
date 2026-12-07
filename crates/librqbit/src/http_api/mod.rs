@@ -20,7 +20,7 @@ use crate::api::Api;
 use crate::ApiError;
 use crate::api::Result;
 
-mod handlers;
+pub(crate) mod handlers;
 mod timeout;
 #[cfg(feature = "webui")]
 mod webui;

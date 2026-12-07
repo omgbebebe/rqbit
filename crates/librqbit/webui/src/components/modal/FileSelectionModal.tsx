@@ -1,5 +1,9 @@
-import { useContext, useEffect, useState } from "react";
-import { AddTorrentResponse, AddTorrentOptions } from "../../api-types";
+import { useContext, useEffect, useMemo, useState } from "react";
+import {
+  AddTorrentResponse,
+  AddTorrentOptions,
+  OutputFoldersResponse,
+} from "../../api-types";
 import { APIContext } from "../../context";
 import { ErrorComponent } from "../ErrorComponent";
 import { ErrorWithLabel } from "../../rqbit-web";
@@ -12,6 +16,7 @@ import { Fieldset } from "../forms/Fieldset";
 import { FormInput } from "../forms/FormInput";
 import { Form } from "../forms/Form";
 import { FileListInput } from "../FileListInput";
+import { DirectoryPickerModal } from "./DirectoryPickerModal";
 import { useTorrentStore } from "../../stores/torrentStore";
 
 export const FileSelectionModal = (props: {
@@ -34,8 +39,44 @@ export const FileSelectionModal = (props: {
   const [uploadError, setUploadError] = useState<ErrorWithLabel | null>(null);
   const [unpopularTorrent, setUnpopularTorrent] = useState(false);
   const [outputFolder, setOutputFolder] = useState<string>("");
+  const [outputFolders, setOutputFolders] =
+    useState<OutputFoldersResponse | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const refreshTorrents = useTorrentStore((state) => state.refreshTorrents);
   const API = useContext(APIContext);
+
+  useEffect(() => {
+    API.getOutputFolders().then(setOutputFolders, () => setOutputFolders(null));
+  }, []);
+
+  const folders = outputFolders?.folders ?? [];
+
+  const nameSubfolder = useMemo(() => {
+    const details = listTorrentResponse?.details;
+    if (!details) {
+      return "";
+    }
+    const nonPadding = details.files.filter((f) => !f.attributes.padding);
+    return nonPadding.length > 1 && details.name ? details.name : "";
+  }, [listTorrentResponse]);
+
+  const selectedBase = useMemo(() => {
+    if (folders.length === 0) {
+      return "";
+    }
+    const byLongestPrefix = folders
+      .filter((f) => outputFolder.startsWith(f.path))
+      .sort((a, b) => b.path.length - a.path.length)[0];
+    return (
+      byLongestPrefix?.path ??
+      folders.find((f) => f.path === outputFolders?.default)?.path ??
+      folders[0].path
+    );
+  }, [folders, outputFolder, outputFolders]);
+
+  const selectBase = (base: string) => {
+    setOutputFolder(nameSubfolder ? `${base}/${nameSubfolder}` : base);
+  };
 
   useEffect(() => {
     setSelectedFiles(
@@ -113,13 +154,37 @@ export const FileSelectionModal = (props: {
     } else if (listTorrentResponse) {
       return (
         <Form>
-          <FormInput
-            label="Output folder"
-            name="output_folder"
-            inputType="text"
-            value={outputFolder}
-            onChange={(e) => setOutputFolder(e.target.value)}
-          />
+          {folders.length === 0 ? (
+            <FormInput
+              label="Output folder"
+              name="output_folder"
+              inputType="text"
+              value={outputFolder}
+              onChange={(e) => setOutputFolder(e.target.value)}
+            />
+          ) : (
+            <div className="flex flex-col gap-2 mb-2">
+              <label htmlFor="output_folder_base">Output folder</label>
+              <div className="flex gap-2">
+                <select
+                  id="output_folder_base"
+                  className="block grow border border-divider rounded bg-transparent py-1.5 pl-2 focus:ring-0 focus:border-primary sm:leading-6"
+                  value={selectedBase}
+                  onChange={(e) => selectBase(e.target.value)}
+                >
+                  {folders.map((f) => (
+                    <option key={f.path} value={f.path}>
+                      {f.title}
+                    </option>
+                  ))}
+                </select>
+                <Button onClick={() => setPickerOpen(true)}>Browse…</Button>
+              </div>
+              <div className="text-sm text-secondary font-mono break-all">
+                {outputFolder}
+              </div>
+            </div>
+          )}
 
           <Fieldset>
             <FileListInput
@@ -145,6 +210,16 @@ export const FileSelectionModal = (props: {
   };
   return (
     <Modal isOpen={true} onClose={clear} title="Add Torrent">
+      {pickerOpen && (
+        <DirectoryPickerModal
+          initialPath={selectedBase || outputFolder}
+          onSelect={(path) => {
+            selectBase(path);
+            setPickerOpen(false);
+          }}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
       <ModalBody>
         {getBody()}
         <ErrorComponent error={uploadError} />

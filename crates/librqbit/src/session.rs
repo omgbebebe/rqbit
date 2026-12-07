@@ -127,6 +127,7 @@ pub struct Session {
 
     // Runtime settings
     output_folder: PathBuf,
+    allowed_output_dirs: Vec<crate::output_dirs::OutputDir>,
     peer_opts: PeerConnectionOptions,
     default_storage_factory: Option<BoxStorageFactory>,
     persistence: Option<Arc<dyn SessionPersistenceStore>>,
@@ -486,6 +487,10 @@ pub struct SessionOptions {
     /// Override the client name and version used in User-Agent headers and
     /// peer extended handshakes. Defaults to "rqbit X.Y.Z".
     pub client_name_and_version: Option<String>,
+
+    /// Named base directories torrents are allowed to be written under.
+    /// When empty, any output folder is allowed.
+    pub allowed_output_dirs: Vec<crate::output_dirs::OutputDir>,
 }
 
 impl Default for SessionOptions {
@@ -514,6 +519,7 @@ impl Default for SessionOptions {
             disable_local_service_discovery: false,
             ipv4_only: false,
             client_name_and_version: None,
+            allowed_output_dirs: Vec::new(),
         }
     }
 }
@@ -568,6 +574,14 @@ impl Session {
 
     pub fn client_name_and_version(&self) -> &str {
         &self.client_name_and_version
+    }
+
+    pub fn default_output_folder(&self) -> &Path {
+        &self.output_folder
+    }
+
+    pub fn allowed_output_dirs(&self) -> &[crate::output_dirs::OutputDir] {
+        &self.allowed_output_dirs
     }
 
     /// Create a new session with options.
@@ -784,6 +798,54 @@ impl Session {
                 }
             };
 
+            let allowed_output_dirs = if opts.allowed_output_dirs.is_empty() {
+                Vec::new()
+            } else {
+                let mut dirs = Vec::with_capacity(opts.allowed_output_dirs.len() + 1);
+                for dir in &opts.allowed_output_dirs {
+                    let path = dir.path.canonicalize().with_context(|| {
+                        format!(
+                            "error canonicalizing allowed output dir \"{}\" at {}",
+                            dir.title,
+                            dir.path.display()
+                        )
+                    })?;
+                    if !path.is_dir() {
+                        bail!(
+                            "allowed output dir \"{}\" at {} is not a directory",
+                            dir.title,
+                            dir.path.display()
+                        );
+                    }
+                    dirs.push(crate::output_dirs::OutputDir {
+                        title: dir.title.clone(),
+                        path,
+                    });
+                }
+                tokio::fs::create_dir_all(&default_output_folder)
+                    .await
+                    .with_context(|| {
+                        format!(
+                            "error creating default output folder {}",
+                            default_output_folder.display()
+                        )
+                    })?;
+                let canonical_default =
+                    default_output_folder.canonicalize().with_context(|| {
+                        format!(
+                            "error canonicalizing default output folder {}",
+                            default_output_folder.display()
+                        )
+                    })?;
+                if !dirs.iter().any(|d| d.path == canonical_default) {
+                    dirs.push(crate::output_dirs::OutputDir {
+                        title: "Default".to_owned(),
+                        path: canonical_default,
+                    });
+                }
+                dirs
+            };
+
             let session = Arc::new(Self {
                 persistence,
                 bitv_factory,
@@ -792,6 +854,7 @@ impl Session {
                 peer_opts,
                 spawner: spawner.clone(),
                 output_folder: default_output_folder,
+                allowed_output_dirs,
                 next_id: AtomicUsize::new(0),
                 db: RwLock::new(Default::default()),
                 _cancellation_token_drop_guard: token.clone().drop_guard(),
@@ -1296,7 +1359,7 @@ impl Session {
             opts.list_only,
         )?;
 
-        let output_folder = match (opts.output_folder, opts.sub_folder) {
+        let mut output_folder = match (opts.output_folder, opts.sub_folder) {
             (None, None) => self.output_folder.join(
                 self.get_default_subfolder_for_torrent(&metadata.info, name.as_deref())?
                     .unwrap_or_default(),
@@ -1307,6 +1370,15 @@ impl Session {
             }
             (None, Some(s)) => self.output_folder.join(s),
         };
+
+        if !self.allowed_output_dirs.is_empty() {
+            let roots = self
+                .allowed_output_dirs
+                .iter()
+                .map(|d| d.path.clone())
+                .collect::<Vec<_>>();
+            output_folder = crate::output_dirs::validate_within_allowed(&roots, &output_folder)?;
+        }
 
         if opts.list_only {
             return Ok(AddTorrentResponse::ListOnly(ListOnlyResponse {

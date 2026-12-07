@@ -47,6 +47,11 @@ fn main() {
 
         println!("cargo:rerun-if-changed={}", webui_src_dir.to_str().unwrap());
 
+        if std::env::var_os("RQBIT_WEBUI_SKIP_BUILD").is_some() {
+            println!("RQBIT_WEBUI_SKIP_BUILD is set, skipping webui build");
+            return;
+        }
+
         // Run "npm install && npm run build" in the webui directory
         for cmd in ["npm install", "npm run build"] {
             run_cmd(webui_dir, cmd).unwrap();
