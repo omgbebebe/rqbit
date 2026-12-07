@@ -9,3 +9,5 @@
 .claude
 .serena/
 node_modules
+result
+.opencode/
